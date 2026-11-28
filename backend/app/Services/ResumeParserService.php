@@ -27,7 +27,7 @@ class ResumeParserService
 
         $pdf = $parser->parseFile($filePath);
 
-        return trim(
+        return ResumeTextEncoding::normalize(
             $pdf->getText()
         );
 
