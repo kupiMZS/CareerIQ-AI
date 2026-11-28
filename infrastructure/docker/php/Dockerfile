@@ -8,10 +8,12 @@ RUN apt-get update && apt-get install -y \
     curl \
     libzip-dev \
     libsqlite3-dev \
+    libonig-dev \
     && docker-php-ext-install \
         pdo_mysql \
         pdo_sqlite \
         zip \
+        mbstring \
     && pecl install redis \
     && docker-php-ext-enable redis \
     && apt-get clean \
