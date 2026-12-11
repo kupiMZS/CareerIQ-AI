@@ -1,6 +1,7 @@
 """Compose independently assessed ATS findings into one report."""
 
 from app.schemas.ats import ATSFinding, ATSReport
+from app.services.ats_input_sufficiency import apply_sparse_input_policy
 from app.services.ats_achievement_evidence import (
     assess_quantified_outcome_evidence,
 )
@@ -13,8 +14,8 @@ from app.services.ats_assessment import (
 def build_ats_report(resume_text: str) -> ATSReport:
     """Combine observable findings without introducing scoring.
 
-    Preserve the findings and explanations produced by each
-    existing evaluator. Reject duplicate codes or unexpected
+    Preserve evaluator evidence and apply the sparse-input
+    assessment safeguard. Reject duplicate codes or unexpected
     component scoring rather than silently discarding them.
     """
 
@@ -47,6 +48,12 @@ def build_ats_report(resume_text: str) -> ATSReport:
 
             seen_limitations.add(limitation)
             limitations.append(limitation)
+
+    findings, limitations = apply_sparse_input_policy(
+        resume_text,
+        findings,
+        limitations,
+    )
 
     return ATSReport(
         score=None,
