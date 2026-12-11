@@ -46,7 +46,14 @@ class ResumeAtsService
 
     public function generate(Resume $resume): array
     {
-        $text = $this->parser->extractText($resume);
+        $text = match (config('ats.pdf_extractor', 'smalot')) {
+            'smalot' => $this->parser->extractText($resume),
+            'poppler' => app(PopplerResumeTextExtractor::class)
+                ->extractText($resume),
+            default => throw new RuntimeException(
+                'Unsupported ATS PDF extraction strategy.'
+            ),
+        };
 
         $response = Http::timeout(30)
             ->post(
