@@ -193,6 +193,7 @@ complete implementation of every planned ATS assessment area.
 | Total authenticated PDF integrations | 11/11 passed |
 | UTF-8 response serialization failures | 0 |
 | PR #6 pre-merge ATS Browser CI | Passed |
+| PR #6 post-merge ATS Browser CI | [Passed](https://github.com/kupiMZS/CareerIQ-AI/actions/runs/48709046141) |
 
 ### ATS v1 contract verification
 
@@ -247,5 +248,5 @@ integration checkpoint is accepted within the verified scope.
 The original failing-file identity remains unconfirmed.
 Assessment-quality limitations remain future development work.
 
-Advanced ATS analysis and evaluation development may proceed
-once post-merge CI has been reviewed.
+Post-merge ATS Browser CI passed for the verified main baseline.
+Advanced ATS analysis and evaluation development may proceed.
