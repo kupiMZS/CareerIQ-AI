@@ -155,3 +155,97 @@ merged into `main`.
 This acceptance applies to the defined ATS v1 scope only. It does not
 certify production deployment, a recorded independent PR approval, or a
 complete implementation of every planned ATS assessment area.
+
+---
+
+## Runtime Stabilization Acceptance
+
+**Verification date:** 2026-12-11
+
+**Verified main baseline:** 43f72badcffcb9cff4a3a2076432f065f0f8d364
+
+### Runtime corrections
+
+- PR #4: Normalize extracted resume text as UTF-8.
+- PR #5: Install native PHP mbstring.
+- PR #6: Install native PHP intl and ICU dependencies.
+
+### Verification environment
+
+- Isolated Docker Compose verification project.
+- Dedicated MySQL verification database and Redis service.
+- Original development environment preserved.
+- PHP 8.3.37 runtime.
+- Native mbstring and intl extensions available.
+- Composer dependencies installed from the lock file.
+- Backend HTTP health check returned 200.
+- AI Engine health check returned status ok.
+- All nine database migrations applied.
+
+### Regression and integration evidence
+
+| Verification | Result |
+|---|---|
+| UTF-8 unit tests | 3 passed |
+| UTF-8 assertions | 6 passed |
+| Synthetic PDF ATS integration | 1/1 passed |
+| Batch PDF ATS integration | 10/10 passed |
+| Total authenticated PDF integrations | 11/11 passed |
+| UTF-8 response serialization failures | 0 |
+| PR #6 pre-merge ATS Browser CI | Passed |
+
+### ATS v1 contract verification
+
+The integration tests verified:
+
+- Successful test-user registration.
+- Authenticated PDF upload.
+- Successful ATS analysis responses.
+- Report version ats-v1.
+- Exactly eight ordered ATS findings.
+- Supported finding status values.
+- Non-empty finding explanations.
+- Supporting evidence represented as lists.
+- Valid UTF-8 JSON serialization.
+- Null numerical score consistent with ATS v1 policy.
+
+The synthetic resume satisfied all eight findings.
+
+### Batch assessment observations
+
+The ten batch-tested PDFs produced 80 findings:
+
+- Satisfied: 42.
+- Needs attention: 26.
+- Not assessed: 12.
+
+All ten PDFs passed integration and response-contract validation.
+
+Three previously uploaded PDFs returned zero satisfied findings,
+four needs-attention findings and four not-assessed findings each.
+
+These results warrant future investigation into text extraction,
+section recognition and assessment coverage.
+
+### Known limitations
+
+- The exact PDF responsible for the original UTF-8 failure
+  was not independently identified.
+- Successful serialization does not establish extraction completeness.
+- Integration success does not establish assessment accuracy.
+- Original document layout and formatting were not assessed.
+- Job-description-specific alignment was not assessed.
+- Resume claims were not independently verified.
+- Post-merge CI is evaluated separately from pre-merge CI.
+- These results do not establish production readiness.
+
+### Acceptance decision
+
+The local runtime stabilization and authenticated ATS v1
+integration checkpoint is accepted within the verified scope.
+
+The original failing-file identity remains unconfirmed.
+Assessment-quality limitations remain future development work.
+
+Advanced ATS analysis and evaluation development may proceed
+once post-merge CI has been reviewed.
