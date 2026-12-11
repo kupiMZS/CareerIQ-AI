@@ -2,8 +2,8 @@
 
 import re
 
-from app.analyzer import SECTION_ALIASES
 from app.schemas.ats import ATSFinding, ATSReport
+from app.services.ats_section_recognition import recognize_section
 
 _RELEVANT_SECTIONS = frozenset({"experience", "projects", "achievements"})
 
@@ -70,9 +70,7 @@ def _relevant_lines(text: str) -> tuple[bool, list[str]]:
         if not line:
             continue
 
-        heading = line.casefold().removesuffix(":").strip()
-
-        recognized = SECTION_ALIASES.get(heading) if len(line) <= 80 else None
+        recognized = recognize_section(line)
 
         if recognized is not None:
             current_section = recognized if recognized in _RELEVANT_SECTIONS else None

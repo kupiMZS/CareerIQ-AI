@@ -1,7 +1,8 @@
 """Conservative, text-based ATS structure assessment."""
 
-from app.analyzer import SECTION_ALIASES, extract_email
+from app.analyzer import extract_email
 from app.schemas.ats import ATSFinding, ATSReport
+from app.services.ats_section_recognition import recognize_section
 
 _SECTION_LABELS = {
     "skills": "Skills",
@@ -26,11 +27,10 @@ def _recognized_sections(text: str) -> dict[str, str]:
     for raw_line in text.splitlines():
         line = raw_line.strip()
 
-        if not line or len(line) > 80:
+        if not line:
             continue
 
-        heading = line.casefold().removesuffix(":").strip()
-        section = SECTION_ALIASES.get(heading)
+        section = recognize_section(line)
 
         if section in _SECTION_LABELS and section not in recognized:
             recognized[section] = line
@@ -195,9 +195,7 @@ def assess_resume_section_content(resume_text: str) -> ATSReport:
         if not line:
             continue
 
-        heading = line.casefold().removesuffix(":").strip()
-
-        recognized = SECTION_ALIASES.get(heading) if len(line) <= 80 else None
+        recognized = recognize_section(line)
 
         if recognized is not None:
             if recognized in bodies:
