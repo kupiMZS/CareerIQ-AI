@@ -15,19 +15,128 @@ _OUTCOME_VERBS = re.compile(
     re.IGNORECASE,
 )
 
-_MEASUREMENT = re.compile(
-    r"(?<!\w)(?:"
-    r"[$€£]\s*\d[\d,]*(?:\.\d+)?"
-    r"|(?:USD|BDT|EUR|GBP)\s+\d[\d,]*(?:\.\d+)?"
-    r"|\d+(?:\.\d+)?\s*(?:"
+_NUMBER = (
+    r"(?:\d{1,3}(?:,\d{3})+|\d+)"
+    r"(?:\.\d+)?"
+)
+
+_CURRENCY = (
+    rf"(?:[$€£]\s*{_NUMBER}"
+    rf"|(?:USD|BDT|EUR|GBP)\s+{_NUMBER})"
+    r"(?!\w|[,.]\d)"
+)
+
+_UNIT = (
     r"%(?!\w)|percent\b|percentage\s+points?\b"
-    r"|hours?\b|minutes?\b|days?\b|seconds?\b"
+    r"|milliseconds?\b|ms\b"
+    r"|seconds?\b|minutes?\b|hours?\b|days?\b"
+    r"|weeks?\b|months?\b|years?\b"
     r"|orders?\b|transactions?\b|tickets?\b"
     r"|customers?\b|users?\b|errors?\b|defects?\b"
-    r")"
-    r")",
+    r"|requests?\b|incidents?\b|records?\b"
+    r"|bytes?\b|KB\b|MB\b|GB\b|TB\b"
+    r"|x\b|×"
+)
+
+_METRIC_PATTERN = (
+    rf"(?:{_CURRENCY}|{_NUMBER}\s*(?:{_UNIT}))"
+    r"(?!\w|[,.]\d)"
+)
+
+# A bounded, explicit outcome-to-measurement relationship.
+_RELATIONAL_METRIC = re.compile(
+    rf"\b(?:by|to)\s+"
+    rf"(?:approximately\s+|about\s+|over\s+)?"
+    rf"{_METRIC_PATTERN}",
     re.IGNORECASE,
 )
+
+_FROM_TO_METRIC = re.compile(
+    rf"\bfrom\s+{_NUMBER}\s*(?:(?:{_UNIT})\s*)?"
+    rf"\s+to\s+{_METRIC_PATTERN}",
+    re.IGNORECASE,
+)
+
+# Direct quantified objects: "saved $3,000",
+# "prevented 100 errors", etc.
+_DIRECT_METRIC = re.compile(
+    rf"^\s+(?:approximately\s+|about\s+|over\s+)?"
+    rf"{_METRIC_PATTERN}",
+    re.IGNORECASE,
+)
+
+# Do not associate an outcome with a measurement belonging
+# to an intervening activity, tool, or responsibility.
+_RELATION_BREAK = re.compile(
+    r"(?<!\d),|,(?!\d)|[;:]"
+    r"|\b(?:while|whereas|although|because|"
+    r"using|via|with|during|after|before|"
+    r"managed|managing|handled|handling|"
+    r"worked|working|supported|supporting|"
+    r"served|serving|processed|"
+    r"maintained|maintaining|supervised|supervising)\b",
+    re.IGNORECASE,
+)
+
+_EXTRA_UNCERTAINTY = re.compile(
+    r"\b(?:could|might|may|should|potential|"
+    r"potentially|hypothetical|estimated|"
+    r"estimate|anticipated|proposed|"
+    r"projecting|forecasting|if|assuming|"
+    r"approximately achievable)\b",
+    re.IGNORECASE,
+)
+
+_EXTRA_NEGATION = re.compile(
+    r"\b(?:hardly|neither|nor|unsuccessfully)\b"
+    r"|(?:wasn|weren|hasn|haven|hadn|couldn)"
+    r"['’]t\b",
+    re.IGNORECASE,
+)
+
+# Explicit software testing outcomes.
+# A test count alone is not evidence of a successful result.
+_TESTING_OUTCOME = re.compile(
+    rf"\b(?:achieved|completed)\s+"
+    rf"{_NUMBER}\s+"
+    rf"(?:passing|successfully\s+passed)\s+"
+    r"tests?(?:\s+cases?)?\b"
+    r"|"
+    rf"\bpassed\s+{_NUMBER}\s+"
+    r"(?:(?:unit|integration|functional|regression|"
+    r"backend|frontend|automated|end-to-end)\s+)?"
+    r"tests?(?:\s+cases?)?\b"
+    r"|"
+    rf"(?<![\w,.]){_NUMBER}\s+"
+    r"tests?(?:\s+cases?)?\s+"
+    r"(?:successfully\s+)?passed\b",
+    re.IGNORECASE,
+)
+
+# Coverage must be explicitly identified as a measurement.
+_TEST_COVERAGE_OUTCOME = re.compile(
+    rf"\b(?:achieved|attained|reached)\s+"
+    rf"{_NUMBER}\s*%\s+"
+    r"(?:(?:backend|frontend|overall|unit|integration)\s+)?"
+    r"(?:test|code|statement|branch|line|function)\s+"
+    r"coverage\b",
+    re.IGNORECASE,
+)
+
+_DIRECT_OUTCOME_VERBS = frozenset({
+    "saved",
+    "prevented",
+    "eliminated",
+    "reduced",
+    "cut",
+    "decreased",
+    "increased",
+    "grew",
+    "raised",
+    "lowered",
+    "expanded",
+    "achieved",
+})
 
 _UNCERTAIN = re.compile(
     r"\b(?:goal|target|planned|plan|aimed|aim|"
@@ -87,21 +196,48 @@ def _relevant_lines(text: str) -> tuple[bool, list[str]]:
 
 
 def _has_quantified_outcome(line: str) -> bool:
-    """Require an outcome verb and measurement in one clause."""
+    """Require an explicit lexical outcome-measurement relationship."""
 
     for clause in _CLAUSE_SEPARATOR.split(line):
-        if _UNCERTAIN.search(clause):
+        if _UNCERTAIN.search(clause) or _EXTRA_UNCERTAINTY.search(clause):
             continue
 
-        if _NEGATION.search(clause):
+        if _NEGATION.search(clause) or _EXTRA_NEGATION.search(clause):
             continue
 
-        for action in _OUTCOME_VERBS.finditer(clause):
-            for metric in _MEASUREMENT.finditer(clause):
-                distance = metric.start() - action.end()
+        if _TESTING_OUTCOME.search(clause):
+            return True
 
-                if 0 <= distance <= 90:
-                    return True
+        if _TEST_COVERAGE_OUTCOME.search(clause):
+            return True
+
+        actions = list(_OUTCOME_VERBS.finditer(clause))
+
+        for index, action in enumerate(actions):
+            end = (
+                actions[index + 1].start()
+                if index + 1 < len(actions)
+                else len(clause)
+            )
+
+            tail = clause[action.end():end][:90]
+
+            boundary = _RELATION_BREAK.search(tail)
+
+            if boundary:
+                tail = tail[:boundary.start()]
+
+            if (
+                action.group().casefold() in _DIRECT_OUTCOME_VERBS
+                and _DIRECT_METRIC.match(tail)
+            ):
+                return True
+
+            if _FROM_TO_METRIC.search(tail):
+                return True
+
+            if _RELATIONAL_METRIC.search(tail):
+                return True
 
     return False
 
@@ -143,9 +279,9 @@ def assess_quantified_outcome_evidence(
             code="quantified_outcome_evidence",
             status="satisfied",
             explanation=(
-                "At least one statement contains an outcome "
-                "verb and an explicit measurement in the same "
-                "clause. The claim was not independently verified."
+                "At least one statement contains an explicit "
+                "quantified outcome or measurable testing result. "
+                "The claim was not independently verified."
             ),
             supporting_text=candidates[:3],
         )
